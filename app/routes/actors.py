@@ -11,7 +11,10 @@ def view_all_actors():
     # >>>> TODO 1: Write a query that fetches all actors from `People` <<<<
     #              The query should retrieve `name`, `nationality`, `dob`, and `gender`.
 
-    query = """ """
+    query = """SELECT NAME, nationality, dob, gender 
+               FROM People 
+               WHERE id IN (SELECT DISTINCT pid FROM Role WHERE role_name = 'Actor') 
+               ORDER BY NAME"""
 
     with Database() as db:
         actors = db.execute(query=query)
