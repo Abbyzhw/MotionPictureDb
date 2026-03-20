@@ -6,7 +6,7 @@ CREATE TABLE MotionPicture (
   NAME VARCHAR(255) NOT NULL,
   rating FLOAT CHECK (rating >= 0 AND rating <= 10),
   production VARCHAR(255),
-  budget INT CHECK (budget > 0),
+  budget BIGINT CHECK (budget > 0),
   PRIMARY KEY (id)
 );
 
@@ -68,7 +68,7 @@ CREATE TABLE Genre (
   genre_name VARCHAR(255) NOT NULL,
   PRIMARY KEY (mpid, genre_name),
   FOREIGN KEY (mpid) REFERENCES MotionPicture(id) ON DELETE CASCADE
-)
+);
 
 CREATE TABLE Location (
   mpid INT NOT NULL,

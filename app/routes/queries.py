@@ -10,7 +10,12 @@ def list_tables():
 
     # >>>> TODO 1: Write a query to list all the tables in the database. <<<<
 
-    query = """ """
+    query = """
+        SELECT table_name
+        FROM information_schema.tables
+        WHERE table_schema = DATABASE()
+        ORDER BY table_name
+    """
 
     with Database() as db:
         tables = db.execute(query)
@@ -25,7 +30,12 @@ def search_movie():
     # >>>> TODO 2: Search Motion Picture by Motion picture name. <<<<
     #              List the movie `name`, `rating`, `production` and `budget`.
 
-    query = """ """
+    query = """
+        SELECT NAME, rating, production, budget
+        FROM MotionPicture
+        WHERE NAME LIKE %s
+        ORDER BY NAME
+    """
 
     with Database() as db:
         movies = db.execute(query, (f"%{movie_name}%",))
@@ -40,7 +50,13 @@ def search_liked_movies():
     # >>>> TODO 3: Find the movies that have been liked by a specific user’s email. <<<<
     #              List the movie `name`, `rating`, `production` and `budget`.
 
-    query = """ """
+    query = """
+        SELECT m.NAME, m.rating, m.production, m.budget
+        FROM Likes l
+        JOIN MotionPicture m ON m.id = l.mpid
+        WHERE l.uemail = %s
+        ORDER BY m.NAME
+    """
 
     with Database() as db:
         movies = db.execute(query, (user_email,))
@@ -55,7 +71,13 @@ def search_by_country():
     # >>>> TODO 4: Search motion pictures by their shooting location country. <<<<
     #              List only the motion picture names without any duplicates.
 
-    query = """ """
+    query = """
+        SELECT DISTINCT m.NAME
+        FROM MotionPicture m
+        JOIN Location l ON l.mpid = m.id
+        WHERE l.country = %s
+        ORDER BY m.NAME
+    """
 
     with Database() as db:
         movies = db.execute(query, (country,))
@@ -70,7 +92,17 @@ def search_directors_by_zip():
     # >>>> TODO 5: List all directors who have directed TV series shot in a specific zip code. <<<<
     #              List the director name and TV series name only without duplicates.
 
-    query = """ """
+    query = """
+        SELECT DISTINCT p.NAME, m.NAME
+        FROM Role r
+        JOIN People p ON p.id = r.pid
+        JOIN Series s ON s.mpid = r.mpid
+        JOIN MotionPicture m ON m.id = r.mpid
+        JOIN Location l ON l.mpid = r.mpid
+        WHERE r.role_name = 'Director'
+          AND l.zip = %s
+        ORDER BY p.NAME, m.NAME
+    """
 
     with Database() as db:
         results = db.execute(query, (zip_code,))
@@ -85,7 +117,15 @@ def search_awards():
     # >>>> TODO 6: Find the people who have received more than “k” awards for a single motion picture in the same year. <<<<
     #              List the person `name`, `motion picture name`, `award year` and `award count`.
 
-    query = """ """
+    query = """
+        SELECT p.NAME, m.NAME, a.award_year, COUNT(*) AS award_count
+        FROM Award a
+        JOIN People p ON p.id = a.pid
+        JOIN MotionPicture m ON m.id = a.mpid
+        GROUP BY p.id, p.NAME, m.id, m.NAME, a.award_year
+        HAVING COUNT(*) > %s
+        ORDER BY award_count DESC, a.award_year DESC, p.NAME, m.NAME
+    """
 
     with Database() as db:
         results = db.execute(query, (k,))
@@ -104,7 +144,15 @@ def find_youngest_oldest_actors():
     #              The age should be computed from the person’s date of birth to the award winning year only.
     #              In case of a tie, list all of them.
 
-    query = """ """
+    query = """
+        SELECT DISTINCT p.NAME, (a.award_year - YEAR(p.dob)) AS age
+        FROM Award a
+        JOIN People p ON p.id = a.pid
+        JOIN Role r ON r.mpid = a.mpid AND r.pid = a.pid
+        WHERE r.role_name = 'Actor'
+          AND p.dob IS NOT NULL
+        ORDER BY age, p.NAME
+    """
 
     with Database() as db:
         actors = db.execute(query)
@@ -138,7 +186,18 @@ def search_producers():
     # >>>> TODO 8: Find the American [USA] Producers who had a box office collection of more than or equal to “X” with a budget less than or equal to “Y”. <<<<
     #              List the producer `name`, `movie name`, `box office collection` and `budget`.
 
-    query = """ """
+    query = """
+        SELECT p.NAME, m.NAME, mv.boxoffice_collection, m.budget
+        FROM Role r
+        JOIN People p ON p.id = r.pid
+        JOIN Movie mv ON mv.mpid = r.mpid
+        JOIN MotionPicture m ON m.id = r.mpid
+        WHERE r.role_name = 'Producer'
+          AND p.nationality = 'USA'
+          AND mv.boxoffice_collection >= %s
+          AND m.budget <= %s
+        ORDER BY mv.boxoffice_collection DESC, p.NAME, m.NAME
+    """
 
     with Database() as db:
         results = db.execute(query, (box_office_min, budget_max))
@@ -155,7 +214,16 @@ def search_multiple_roles():
     # >>>> TODO 9: List the people who have played multiple roles in a motion picture where the rating is more than “X”. <<<<
     #              List the person’s `name`, `motion picture name` and `count of number of roles` for that particular motion picture.
 
-    query = """ """
+    query = """
+        SELECT p.NAME, m.NAME, COUNT(DISTINCT r.role_name) AS role_count
+        FROM Role r
+        JOIN People p ON p.id = r.pid
+        JOIN MotionPicture m ON m.id = r.mpid
+        WHERE m.rating > %s
+        GROUP BY p.id, p.NAME, m.id, m.NAME
+        HAVING COUNT(DISTINCT r.role_name) > 1
+        ORDER BY role_count DESC, p.NAME, m.NAME
+    """
 
     with Database() as db:
         results = db.execute(query, (rating_threshold,))
@@ -170,7 +238,26 @@ def top_thriller_movies_boston():
     #               This means that the movie cannot have any other shooting location.
     #               List the `movie names` and their `ratings`.
 
-    query = """ """
+    query = """
+        SELECT m.NAME, m.rating
+        FROM MotionPicture m
+        JOIN Genre g ON g.mpid = m.id
+        WHERE g.genre_name = 'Thriller'
+          AND EXISTS (
+              SELECT 1
+              FROM Location lb
+              WHERE lb.mpid = m.id
+                AND lb.city = 'Boston'
+          )
+          AND NOT EXISTS (
+              SELECT 1
+              FROM Location lo
+              WHERE lo.mpid = m.id
+                AND lo.city <> 'Boston'
+          )
+        ORDER BY m.rating DESC, m.NAME
+        LIMIT 2
+    """
 
     with Database() as db:
         results = db.execute(query)
@@ -189,7 +276,16 @@ def search_movies_by_likes():
     # >>>> TODO 11: Find all the movies with more than “X” likes by users of age less than “Y”. <<<<
     #               List the movie names and the number of likes by those age-group users.
 
-    query = """ """
+    query = """
+        SELECT m.NAME, COUNT(*) AS like_count
+        FROM Likes l
+        JOIN Users u ON u.email = l.uemail
+        JOIN MotionPicture m ON m.id = l.mpid
+        WHERE u.age < %s
+        GROUP BY m.id, m.NAME
+        HAVING COUNT(*) > %s
+        ORDER BY like_count DESC, m.NAME
+    """
 
     with Database() as db:
         results = db.execute(query, (max_age, min_likes))
@@ -205,7 +301,24 @@ def actors_marvel_warner():
     # >>>> TODO 12: Find the actors who have played a role in both “Marvel” and “Warner Bros” productions. <<<<
     #               List the `actor names` and the corresponding `motion picture names`.
 
-    query = """ """
+    query = """
+        SELECT DISTINCT p.NAME, m.NAME
+        FROM Role r
+        JOIN People p ON p.id = r.pid
+        JOIN MotionPicture m ON m.id = r.mpid
+        WHERE r.role_name = 'Actor'
+          AND m.production IN ('Marvel', 'Warner Bros')
+          AND p.id IN (
+              SELECT r2.pid
+              FROM Role r2
+              JOIN MotionPicture m2 ON m2.id = r2.mpid
+              WHERE r2.role_name = 'Actor'
+                AND m2.production IN ('Marvel', 'Warner Bros')
+              GROUP BY r2.pid
+              HAVING COUNT(DISTINCT m2.production) = 2
+          )
+        ORDER BY p.NAME, m.NAME
+    """
 
     with Database() as db:
         results = db.execute(query)
@@ -221,7 +334,17 @@ def movies_higher_than_comedy_avg():
     # >>>> TODO 13: Find the motion pictures that have a higher rating than the average rating of all comedy (genre) motion pictures. <<<<
     #               Show the names and ratings in descending order of ratings.
 
-    query = """ """
+    query = """
+        SELECT m.NAME, m.rating
+        FROM MotionPicture m
+        WHERE m.rating > (
+            SELECT AVG(mc.rating)
+            FROM MotionPicture mc
+            JOIN Genre g ON g.mpid = mc.id
+            WHERE g.genre_name = 'Comedy'
+        )
+        ORDER BY m.rating DESC, m.NAME
+    """
 
     with Database() as db:
         results = db.execute(query)
@@ -237,7 +360,16 @@ def top_5_movies_people_roles():
     # >>>> TODO 14: Find the top 5 movies with the highest number of people playing a role in that movie. <<<<
     #               Show the `movie name`, `people count` and `role count` for the movies.
 
-    query = """ """
+    query = """
+        SELECT m.NAME,
+               COUNT(DISTINCT r.pid) AS people_count,
+               COUNT(*) AS role_count
+        FROM MotionPicture m
+        JOIN Role r ON r.mpid = m.id
+        GROUP BY m.id, m.NAME
+        ORDER BY people_count DESC, role_count DESC, m.NAME
+        LIMIT 5
+    """
 
     with Database() as db:
         results = db.execute(query)
@@ -253,7 +385,23 @@ def actors_with_common_birthday():
     # >>>> TODO 15: Find actors who share the same birthday. <<<<
     #               List the actor names (actor 1, actor 2) and their common birthday.
 
-    query = """ """
+    query = """
+        SELECT p1.NAME AS actor_1, p2.NAME AS actor_2, p1.dob
+        FROM People p1
+        JOIN People p2 ON p1.dob = p2.dob AND p1.id < p2.id
+        WHERE p1.dob IS NOT NULL
+          AND EXISTS (
+              SELECT 1
+              FROM Role r1
+              WHERE r1.pid = p1.id AND r1.role_name = 'Actor'
+          )
+          AND EXISTS (
+              SELECT 1
+              FROM Role r2
+              WHERE r2.pid = p2.id AND r2.role_name = 'Actor'
+          )
+        ORDER BY p1.dob, actor_1, actor_2
+    """
 
     with Database() as db:
         results = db.execute(query)
@@ -268,7 +416,20 @@ def top_production_by_genre():
     # >>>> TODO 16: For each genre, find the production companies that have produced at least 2 movies with ratings above the average rating for that genre. <<<<
     #               List the `production company name`, `genre name` and the `count of movies` that meet the criteria, ordered by the count of movies in descending order.
 
-    query = """ """
+    query = """
+        SELECT m.production, g.genre_name, COUNT(*) AS movie_count
+        FROM MotionPicture m
+        JOIN Genre g ON g.mpid = m.id
+        WHERE m.rating > (
+            SELECT AVG(m2.rating)
+            FROM MotionPicture m2
+            JOIN Genre g2 ON g2.mpid = m2.id
+            WHERE g2.genre_name = g.genre_name
+        )
+        GROUP BY m.production, g.genre_name
+        HAVING COUNT(*) >= 2
+        ORDER BY movie_count DESC, m.production, g.genre_name
+    """
 
     with Database() as db:
         results = db.execute(query)
@@ -285,7 +446,31 @@ def versatile_talent():
     # >>>> TODO 17: Find the people who have won awards and performed as an actor, director, and producer. <<<<
     #               List the person’s `name` and `nationality`.
 
-    query = """ """
+    query = """
+        SELECT p.NAME, p.nationality
+        FROM People p
+        WHERE EXISTS (
+            SELECT 1
+            FROM Award a
+            WHERE a.pid = p.id
+        )
+          AND EXISTS (
+            SELECT 1
+            FROM Role r
+            WHERE r.pid = p.id AND r.role_name = 'Actor'
+        )
+          AND EXISTS (
+            SELECT 1
+            FROM Role r
+            WHERE r.pid = p.id AND r.role_name = 'Director'
+        )
+          AND EXISTS (
+            SELECT 1
+            FROM Role r
+            WHERE r.pid = p.id AND r.role_name = 'Producer'
+        )
+        ORDER BY p.NAME
+    """
 
     with Database() as db:
         results = db.execute(query)
@@ -304,7 +489,30 @@ def high_roi_movies():
     # >>>> TODO 18: Find the top 5 movies shot in the USA with the highest return on investment (ROI), where ROI is defined as box office collection divided by budget. <<<<
     #               Only include movies that have an ROI greater than the average ROI of all Marvel movies
 
-    query = """ """
+    query = """
+        SELECT m.NAME,
+               mv.boxoffice_collection,
+               m.budget,
+               (mv.boxoffice_collection / m.budget) AS roi
+        FROM MotionPicture m
+        JOIN Movie mv ON mv.mpid = m.id
+        WHERE m.budget > 0
+          AND EXISTS (
+              SELECT 1
+              FROM Location l
+              WHERE l.mpid = m.id
+                AND l.country = 'USA'
+          )
+          AND (mv.boxoffice_collection / m.budget) > (
+              SELECT AVG(mv2.boxoffice_collection / m2.budget)
+              FROM MotionPicture m2
+              JOIN Movie mv2 ON mv2.mpid = m2.id
+              WHERE m2.production = 'Marvel'
+                AND m2.budget > 0
+          )
+        ORDER BY roi DESC, m.NAME
+        LIMIT 5
+    """
 
     with Database() as db:
         results = db.execute(query)
@@ -322,10 +530,30 @@ def super_fans():
     #               List the user `name` and `email`.
 
     production = request.form["production"]
-    query = """ """
+    query = """
+        SELECT u.NAME, u.email
+        FROM Users u
+        WHERE EXISTS (
+            SELECT 1
+            FROM MotionPicture mp
+            WHERE mp.production = %s
+        )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM MotionPicture mp
+            WHERE mp.production = %s
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM Likes l
+                  WHERE l.uemail = u.email
+                    AND l.mpid = mp.id
+              )
+        )
+        ORDER BY u.NAME
+    """
 
     with Database() as db:
-        results = db.execute(query, (production,))
+        results = db.execute(query, (production, production))
     return render_template(
         "generic_results.html", results=results, title=f"Super-fans of {production}"
     )
@@ -339,7 +567,20 @@ def awarded_series_growth():
     # >>>> TODO 20: Find the TV series that have won at least one award and have a season count above the average season count of all TV series. <<<<
     #               List the TV series `name`, `season count` and the `number of awards won`, ordered by season count in descending order.
 
-    query = """ """
+    query = """
+        SELECT m.NAME,
+               s.season_count,
+               COUNT(*) AS award_count
+        FROM MotionPicture m
+        JOIN Series s ON s.mpid = m.id
+        JOIN Award a ON a.mpid = m.id
+        WHERE s.season_count > (
+            SELECT AVG(s2.season_count)
+            FROM Series s2
+        )
+        GROUP BY m.id, m.NAME, s.season_count
+        ORDER BY s.season_count DESC, award_count DESC, m.NAME
+    """
 
     with Database() as db:
         results = db.execute(query)
